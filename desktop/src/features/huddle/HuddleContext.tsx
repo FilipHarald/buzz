@@ -165,16 +165,6 @@ export function HuddleProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {
         /* best-effort */
       });
-    navigator.mediaDevices.addEventListener(
-      "devicechange",
-      refreshOutputDevices,
-    );
-    return () => {
-      navigator.mediaDevices.removeEventListener(
-        "devicechange",
-        refreshOutputDevices,
-      );
-    };
   }, []);
 
   /** Ref tracking latest micGain — read inside connectAndSetupMedia to

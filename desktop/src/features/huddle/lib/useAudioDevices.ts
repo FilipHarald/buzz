@@ -9,32 +9,10 @@ import type { AudioWorkletHandle } from "./audioWorklet";
 export function useAudioDevices(
   workletRef: React.RefObject<AudioWorkletHandle | null>,
 ) {
-  const [audioDevices, setAudioDevices] = React.useState<MediaDeviceInfo[]>([]);
+  const [audioDevices] = React.useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = React.useState("");
   const [micGain, setMicGainState] = React.useState(1);
   const micGainRef = React.useRef(1);
-
-  // Enumerate audio input devices on mount and when devices change.
-  React.useEffect(() => {
-    function refreshDevices() {
-      navigator.mediaDevices
-        .enumerateDevices()
-        .then((devices) =>
-          setAudioDevices(devices.filter((d) => d.kind === "audioinput")),
-        )
-        .catch(() => {
-          /* best-effort */
-        });
-    }
-    refreshDevices();
-    navigator.mediaDevices.addEventListener("devicechange", refreshDevices);
-    return () => {
-      navigator.mediaDevices.removeEventListener(
-        "devicechange",
-        refreshDevices,
-      );
-    };
-  }, []);
 
   const setMicGain = React.useCallback(
     (value: number) => {
