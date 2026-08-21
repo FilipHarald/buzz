@@ -1,40 +1,45 @@
-import { Eye, MessageSquare } from "lucide-react";
+import { Eye, FolderKanban } from "lucide-react";
 
 import type {
   Project,
   ProjectIssue,
   ProjectIssueListItem,
+  Repository,
 } from "@/features/projects/hooks";
-import { relativeTime } from "@/features/projects/lib/projectsViewHelpers";
+import { issueShareLink } from "@/features/projects/lib/projectShareLinks";
+import { selectionItemFromTask } from "@/features/projects/lib/projectSelection";
 import type { ProjectWorkItemSection } from "@/features/projects/projectWorkItems";
 import {
   resolveUserLabel,
   type UserProfileLookup,
 } from "@/features/profile/lib/identity";
-import { UserProfilePopover } from "@/features/profile/ui/UserProfilePopover";
-import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/lib/cn";
+import { BuzzLoadingState } from "@/shared/ui/BuzzLoadingState";
 import { Card } from "@/shared/ui/card";
 import { DropdownMenuItem } from "@/shared/ui/dropdown-menu";
+import { CopyShareLinkMenuItem } from "./CopyShareLinkMenuItem";
+import { ProjectAuthorIdentity } from "./ProjectAuthorIdentity";
+import { ProjectEntityListRow } from "./ProjectEntityListRow";
 import { ProjectEventTypeIcon } from "./ProjectEventTypeIcon";
+import { PROJECT_GRID_CARD_BODY_CLASS } from "./projectGridCardStyles";
 import { ProjectListRowMenu } from "./ProjectListRowMenu";
+import { ProjectSelectableGroup } from "./ProjectSelectableGroup";
 import { ProjectsWorkItemsLoadNotice } from "./ProjectsWorkItemsLoadNotice";
-import {
-  PROJECT_LIST_CONTAINER_CLASS,
-  PROJECT_LIST_ROW_CLASS,
-  PROJECT_LIST_ROW_CONTENT_CLASS,
-  PROJECT_LIST_ROW_DATE_CLASS,
-  PROJECT_LIST_ROW_STATUS_CLASS,
-  PROJECT_LIST_ROW_SUBTEXT_CLASS,
-  PROJECT_LIST_ROW_TITLE_CLASS,
-  PROJECT_LIST_ROW_TRAILING_CLASS,
-} from "./projectListRowStyles";
+import { groupProjectWorkItemsByProject } from "./projectWorkItemGroups";
 
 type ProjectsIssuesListProps = {
+  /** Render without container chrome — a parent table container provides border and rounding. */
+  embedded?: boolean;
+  emptyMessage?: string;
   error: unknown;
   failedSections: ProjectWorkItemSection[];
   isLoading: boolean;
   isRetrying: boolean;
-  onOpen: (project: Project, issue: ProjectIssue) => void;
+  onOpen: (
+    project: Project,
+    repository: Repository,
+    issue: ProjectIssue,
+  ) => void;
   onRetry: () => void;
   profiles?: UserProfileLookup;
   issues: ProjectIssueListItem[];
@@ -42,115 +47,70 @@ type ProjectsIssuesListProps = {
 };
 
 function nextStepLabel(status: ProjectIssue["status"]) {
-  if (status === "Done" || status === "Closed") return "View issue";
-  if (status === "In Review") return "Review issue";
-  if (status === "Triage") return "Triage issue";
-  return "Open issue";
-}
-
-function IssueHeader({
-  includeDate = true,
-  issue,
-  profiles,
-  project,
-}: {
-  includeDate?: boolean;
-  issue: ProjectIssue;
-  profiles?: UserProfileLookup;
-  project: Project;
-}) {
-  const authorLabel = resolveUserLabel({ profiles, pubkey: issue.author });
-
-  return (
-    <div className="-mt-0.5 min-w-0 flex-1">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <p className={PROJECT_LIST_ROW_TITLE_CLASS}>{issue.title}</p>
-      </div>
-      <p className={`truncate ${PROJECT_LIST_ROW_SUBTEXT_CLASS}`}>
-        {project.name}
-        {includeDate ? ` · created ${relativeTime(issue.createdAt)}` : null} ·
-        by{" "}
-        <UserProfilePopover pubkey={issue.author} triggerElement="span">
-          <button
-            className="relative z-10 rounded-sm hover:underline focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
-            type="button"
-          >
-            {authorLabel}
-          </button>
-        </UserProfilePopover>
-        {includeDate ? (
-          ` · ${issue.status}`
-        ) : (
-          <>
-            <span className="md:hidden"> · </span>
-            <span className="md:hidden">{issue.status}</span>
-          </>
-        )}
-      </p>
-    </div>
-  );
+  if (status === "Done" || status === "Closed") return "View task";
+  if (status === "In Review") return "Review task";
+  if (status === "Triage") return "Triage task";
+  return "Open task";
 }
 
 function IssueGridCard({
   issue,
   onOpen,
-  profiles,
   project,
 }: {
   issue: ProjectIssue;
   onOpen: (project: Project, issue: ProjectIssue) => void;
-  profiles?: UserProfileLookup;
   project: Project;
 }) {
   return (
-    <Card className="group relative flex min-h-40 flex-col overflow-hidden border-border/60 bg-card p-4 shadow-none transition-colors duration-150 hover:bg-muted/20">
+    <Card
+      className="group relative flex min-h-32 flex-col overflow-hidden border-border/60 bg-transparent p-4 shadow-none transition-colors duration-150 hover:bg-muted/20"
+      data-projects-grid-card
+    >
       <button
         className="absolute inset-0"
         onClick={() => onOpen(project, issue)}
         type="button"
       >
-        <span className="sr-only">View {issue.title}</span>
+        <span className="sr-only">View task {issue.title}</span>
       </button>
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <ProjectEventTypeIcon className="h-5 w-5" kind="issue" />
-          <IssueHeader issue={issue} profiles={profiles} project={project} />
-          <Button
-            className="relative z-10 h-7 shrink-0 px-2.5"
-            onClick={(event) => {
-              event.stopPropagation();
-              onOpen(project, issue);
-            }}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            {nextStepLabel(issue.status)}
-          </Button>
-        </div>
-
-        {issue.content ? (
-          <p className="line-clamp-2 text-sm text-foreground/90">
-            {issue.content}
-          </p>
-        ) : null}
-
-        <div className="mt-auto border border-border/60 bg-muted/30 px-2.5 py-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-foreground/80">
-            <span className="font-mono text-foreground">
-              #{issue.id.slice(0, 8)}
-            </span>
-            {issue.comments.length > 0 ? (
-              <span className="flex items-center gap-1">
-                <MessageSquare className="h-3.5 w-3.5" />
-                {issue.comments.length}
-              </span>
-            ) : null}
-          </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-2">
+        <h3
+          className="truncate text-sm font-semibold leading-5 text-foreground"
+          data-testid="projects-grid-card-title"
+        >
+          {issue.title}
+        </h3>
+        <p
+          className={cn(PROJECT_GRID_CARD_BODY_CLASS, "text-muted-foreground")}
+          data-testid="projects-grid-card-body"
+        >
+          {issue.content || "No description provided."}
+        </p>
+        <div
+          className="mt-auto flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+          data-testid="projects-grid-card-indicator"
+        >
+          <ProjectEventTypeIcon className="h-3.5 w-3.5" kind="issue" />
+          <span>{issue.status}</span>
         </div>
       </div>
     </Card>
   );
+}
+
+function issueSelectionItem(
+  project: Project,
+  repository: Repository,
+  issue: ProjectIssue,
+) {
+  return selectionItemFromTask({
+    author: issue.author,
+    channelId: repository.channelId ?? project.projectChannelId,
+    id: issue.id,
+    shareLink: issueShareLink(issue),
+    title: issue.title,
+  });
 }
 
 function IssueListRow({
@@ -158,62 +118,63 @@ function IssueListRow({
   onOpen,
   profiles,
   project,
+  rangeItems,
+  repository,
 }: {
   issue: ProjectIssue;
   onOpen: (project: Project, issue: ProjectIssue) => void;
   profiles?: UserProfileLookup;
   project: Project;
+  rangeItems: ReturnType<typeof issueSelectionItem>[];
+  repository: Repository;
 }) {
+  const authorLabel = resolveUserLabel({ profiles, pubkey: issue.author });
+
   return (
-    <div
-      className={PROJECT_LIST_ROW_CLASS}
-      data-testid={`projects-issue-row-${issue.id}`}
-    >
-      <button
-        className="absolute inset-0"
-        onClick={() => onOpen(project, issue)}
-        type="button"
-      >
-        <span className="sr-only">View {issue.title}</span>
-      </button>
-      <div className={PROJECT_LIST_ROW_CONTENT_CLASS}>
-        <ProjectEventTypeIcon className="h-5 w-5" kind="issue" />
-        <IssueHeader
-          includeDate={false}
-          issue={issue}
+    <ProjectEntityListRow
+      affiliation={repository.name}
+      count={issue.comments.length}
+      dateSeconds={issue.updatedAt}
+      dateTestId="projects-row-date"
+      icon={null}
+      onClick={() => onOpen(project, issue)}
+      peopleSlot={
+        <ProjectAuthorIdentity
+          label={authorLabel}
+          labelClassName="sr-only"
           profiles={profiles}
-          project={project}
+          pubkey={issue.author}
+          testId="projects-issue-author"
         />
-        <div className={PROJECT_LIST_ROW_TRAILING_CLASS}>
-          <span className={PROJECT_LIST_ROW_STATUS_CLASS}>{issue.status}</span>
-          <div className="hidden w-14 shrink-0 justify-end md:flex">
-            {issue.comments.length > 0 ? (
-              <span className="flex items-center gap-1 text-2xs leading-3 text-muted-foreground">
-                <MessageSquare className="h-3.5 w-3.5" />
-                {issue.comments.length}
-              </span>
-            ) : null}
-          </div>
-          <span
-            className={PROJECT_LIST_ROW_DATE_CLASS}
-            data-testid="projects-row-date"
-            title={new Date(issue.createdAt * 1_000).toLocaleString()}
-          >
-            {relativeTime(issue.createdAt)}
-          </span>
-          <ProjectListRowMenu label={`More options for ${issue.title}`}>
-            <DropdownMenuItem onSelect={() => onOpen(project, issue)}>
-              <Eye className="h-4 w-4" />
-              {nextStepLabel(issue.status)}
-            </DropdownMenuItem>
-          </ProjectListRowMenu>
-        </div>
-      </div>
-    </div>
+      }
+      selection={{
+        item: issueSelectionItem(project, repository, issue),
+        rangeItems,
+      }}
+      testId={`projects-issue-row-${issue.id}`}
+      title={issue.title}
+      titleAttr={`Open task ${issue.title}`}
+      titleIcon={<ProjectEventTypeIcon className="h-3.5 w-3.5" kind="issue" />}
+      trailing={
+        <ProjectListRowMenu label={`More options for ${issue.title}`}>
+          <DropdownMenuItem onSelect={() => onOpen(project, issue)}>
+            <Eye className="h-4 w-4" />
+            {nextStepLabel(issue.status)}
+          </DropdownMenuItem>
+          <CopyShareLinkMenuItem
+            link={issueShareLink(issue)}
+            label="Copy task link"
+            testId={`projects-issue-copy-link-${issue.id}`}
+          />
+        </ProjectListRowMenu>
+      }
+    />
   );
 }
 
 export function ProjectsIssuesList({
+  embedded,
+  emptyMessage = "No tasks yet.",
   error,
   failedSections,
   isLoading,
@@ -225,11 +186,7 @@ export function ProjectsIssuesList({
   viewMode,
 }: ProjectsIssuesListProps) {
   if (isLoading) {
-    return (
-      <div className="border border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">
-        Loading issues...
-      </div>
-    );
+    return <BuzzLoadingState label="Loading tasks" />;
   }
 
   const loadNotice = (
@@ -250,8 +207,13 @@ export function ProjectsIssuesList({
     return (
       <div className="space-y-3">
         {loadNotice}
-        <div className="border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">
-          No issues yet.
+        <div
+          className={cn(
+            "px-4 py-12 text-center text-sm text-muted-foreground",
+            !embedded && "border border-dashed border-border/60",
+          )}
+        >
+          {emptyMessage}
         </div>
       </div>
     );
@@ -262,12 +224,13 @@ export function ProjectsIssuesList({
       <div className="space-y-3">
         {loadNotice}
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {issues.map(({ project, issue }) => (
+          {issues.map(({ project, issue, repository }) => (
             <IssueGridCard
               issue={issue}
-              key={issue.id}
-              onOpen={onOpen}
-              profiles={profiles}
+              key={`${repository.id}:${issue.id}`}
+              onOpen={(selectedProject, selectedIssue) =>
+                onOpen(selectedProject, repository, selectedIssue)
+              }
               project={project}
             />
           ))}
@@ -276,19 +239,47 @@ export function ProjectsIssuesList({
     );
   }
 
+  const groups = groupProjectWorkItemsByProject(issues);
+
   return (
     <div className="space-y-3">
       {loadNotice}
-      <div className={PROJECT_LIST_CONTAINER_CLASS}>
-        {issues.map(({ project, issue }) => (
-          <IssueListRow
-            issue={issue}
-            key={issue.id}
-            onOpen={onOpen}
-            profiles={profiles}
-            project={project}
-          />
-        ))}
+      <div data-testid="projects-list-container">
+        {groups.map((group) => {
+          const groupSelectionItems = group.rows.map((row) =>
+            issueSelectionItem(row.project, row.repository, row.issue),
+          );
+          return (
+            <ProjectSelectableGroup
+              count={group.rows.length}
+              groupKey={group.project.id}
+              headerTestId="projects-issue-project-group-header"
+              icon={<FolderKanban className="h-4 w-4" />}
+              items={groupSelectionItems}
+              key={group.project.id}
+              label={group.project.name}
+              labelTestId="project-issue-project"
+              testId="projects-issue-project-group"
+            >
+              <ul>
+                {group.rows.map(({ project, issue, repository }) => (
+                  <li key={`${repository.id}:${issue.id}`}>
+                    <IssueListRow
+                      issue={issue}
+                      onOpen={(selectedProject, selectedIssue) =>
+                        onOpen(selectedProject, repository, selectedIssue)
+                      }
+                      profiles={profiles}
+                      project={project}
+                      rangeItems={groupSelectionItems}
+                      repository={repository}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </ProjectSelectableGroup>
+          );
+        })}
       </div>
     </div>
   );
